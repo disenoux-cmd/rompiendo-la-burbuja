@@ -1,0 +1,448 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Rompiendo la Burbuja - FeedInfinite</title>
+    <!-- React y ReactDOM -->
+    <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+    <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+    <!-- Babel para transpilar JSX en el navegador -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <style>
+        @keyframes fade-in {
+            from { opacity: 0; }
+            to { opacity: 1; }
+        }
+        .animate-in {
+            animation: fade-in 0.5s ease-out;
+        }
+        /* Asegurar fondo oscuro por defecto */
+        body {
+            background-color: #111827;
+        }
+        ::-webkit-scrollbar {
+            width: 5px;
+        }
+        ::-webkit-scrollbar-track {
+            background: transparent;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: rgba(255,255,255,0.1);
+            border-radius: 10px;
+        }
+    </style>
+</head>
+<body>
+    <div id="root"></div>
+
+    <script type="text/babel">
+        const { useState, useEffect, useRef } = React;
+
+        // --- Componentes de Iconos Integrados (Uso de React.Fragment explícito para máxima compatibilidad) ---
+        const Icon = ({ name, size = 24, className = "" }) => {
+            const icons = {
+                Heart: <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />,
+                Search: <React.Fragment><circle cx="11" cy="11" r="8" /><path d="m21 21-4.3-4.3" /></React.Fragment>,
+                AlertTriangle: <React.Fragment><path d="m21.73 18-8-14a2 2 0 0 0-3.48 0l-8 14A2 2 0 0 0 4 21h16a2 2 0 0 0 1.73-3Z" /><path d="M12 9v4" /><path d="M12 17h.01" /></React.Fragment>,
+                User: <React.Fragment><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /><circle cx="12" cy="7" r="4" /></React.Fragment>,
+                RefreshCcw: <React.Fragment><path d="M21 12a9 9 0 0 0-9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /><path d="M3 3v5h5" /><path d="M3 12a9 9 0 0 0 9 9 9.75 9.75 0 0 0 6.74-2.74L21 16" /><path d="M16 16h5v5" /></React.Fragment>,
+                ShieldCheck: <React.Fragment><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10Z" /><path d="m9 12 2 2 4-4" /></React.Fragment>,
+                Info: <React.Fragment><circle cx="12" cy="12" r="10" /><path d="M12 16v-4" /><path d="M12 8h.01" /></React.Fragment>,
+                ChevronRight: <path d="m9 18 6-6-6-6" />,
+                Music: <React.Fragment><path d="M9 18V5l12-2v13" /><circle cx="6" cy="18" r="3" /><circle cx="17" cy="16" r="3" /></React.Fragment>,
+                Gamepad: <React.Fragment><rect width="20" height="12" x="2" y="6" rx="2" /><path d="M9 12h.01" /><path d="M15 12h.01" /><path d="M12 15h.01" /><path d="M12 9h.01" /></React.Fragment>,
+                Mic2: <React.Fragment><path d="m12 8-9.04 9.06a2.82 2.82 0 1 0 3.98 3.98L16 12" /><circle cx="17" cy="7" r="5" /></React.Fragment>
+            };
+
+            return (
+                <svg
+                    xmlns="http://www.w3.org/2000/svg"
+                    width={size}
+                    height={size}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    className={className}
+                >
+                    {icons[name]}
+                </svg>
+            );
+        };
+
+        // --- Configuración de Datos ---
+        const TOPICS = {
+            ROCK: { id: 'rock', label: 'Rock Clásico', color: 'bg-red-500', icon: 'Mic2' },
+            KPOP: { id: 'kpop', label: 'K-Pop', color: 'bg-blue-500', icon: 'Music' },
+            GAMES: { id: 'games', label: 'Videojuegos Retro', color: 'bg-green-500', icon: 'Gamepad' }
+        };
+
+        const INITIAL_POSTS = {
+            rock: [
+                { id: 1, topic: 'rock', author: 'Rock Legends', content: "¡El solo de Stairway to Heaven sigue siendo el mejor de la historia! 🎸 #ClassicRock", type: 'positive' },
+                { id: 2, topic: 'rock', author: 'Vinyl Junkie', content: "¿Sabías que los vinilos están vendiendo más que los CDs de nuevo? La calidad importa.", type: 'positive' },
+                { id: 3, topic: 'rock', author: 'Guitar Master', content: "Aprende el riff de 'Smoke on the Water' en 5 minutos. Tutorial aquí.", type: 'positive' }
+            ],
+            kpop: [
+                { id: 4, topic: 'kpop', author: 'Hallyu Wave', content: "¡Nuevo comeback confirmado para el próximo mes! El concepto visual es increíble. ✨ #Kpop", type: 'positive' },
+                { id: 5, topic: 'kpop', author: 'Stan World', content: "Rompiendo récords de vistas en 24 horas. ¡El fandom es imparable!", type: 'positive' },
+                { id: 6, topic: 'kpop', author: 'Dance Practice', content: "Tutorial de la coreografía más viral del momento. ¿Te atreves?", type: 'positive' }
+            ],
+            games: [
+                { id: 7, topic: 'games', author: 'Retro Pixel', content: "Nada supera la sensación de soplar un cartucho de NES y que funcione a la primera. 🎮", type: 'positive' },
+                { id: 8, topic: 'games', author: 'Speedrun TV', content: "Nuevo récord mundial en Super Mario Bros. ¡Menos de 5 minutos!", type: 'positive' },
+                { id: 9, topic: 'games', author: 'Arcade Nostalgia', content: "Visitando el salón arcade más antiguo de la ciudad. Una joya escondida.", type: 'positive' }
+            ]
+        };
+
+        const TOXIC_POSTS = {
+            rock: [
+                { id: 10, topic: 'rock', author: 'Pure Rocker', content: "El K-Pop está arruinando la industria musical con puro autotune. ¡Música de verdad es esto!", type: 'toxic', note: 'Sesgo de confirmación: El algoritmo refuerza tu desprecio por lo diferente.' },
+                { id: 11, topic: 'rock', author: 'Angry Guitar', content: "Si no escuchas Rock, simplemente no tienes cultura musical. Punto.", type: 'toxic', note: 'Polarización: El contenido busca dividir en "nosotros" contra "ellos".' },
+                { id: 12, topic: 'rock', author: 'Old School', content: "Los videojuegos son para gente sin vida. Sal de casa y escucha un buen disco.", type: 'toxic', note: 'Cámara de eco: Solo escuchas voces que validan tus prejuicios.' }
+            ],
+            kpop: [
+                { id: 13, topic: 'kpop', author: 'Idol Only', content: "El Rock es música de abuelos aburridos. El futuro es ahora y es coreano.", type: 'toxic', note: 'Intolerancia algorítmica: El feed oculta los méritos de otros géneros.' },
+                { id: 14, topic: 'kpop', author: 'Star Stan', content: "Si criticas a mi grupo favorito, no mereces tener internet. ¡Bloqueado!", type: 'toxic', note: 'Aislamiento: Se eliminan las críticas constructivas del entorno.' },
+                { id: 15, topic: 'kpop', author: 'K-Trend', content: "Los gamers son todos tóxicos. Nosotros somos la comunidad más pura.", type: 'toxic', note: 'Estereotipos: El algoritmo simplifica la realidad para mantenerte enganchado.' }
+            ],
+            games: [
+                { id: 16, topic: 'games', author: 'Pro Gamer', content: "La música es solo ruido de fondo. Lo único que importa es el frame rate.", type: 'toxic' },
+                { id: 17, topic: 'games', author: 'Hater PC', content: "Perder el tiempo en conciertos es de tontos. Quédate en casa y sube de nivel.", type: 'toxic' },
+                { id: 18, topic: 'games', author: 'Leet Voice', content: "El Rock y el K-Pop son distracciones. La verdadera inteligencia está en los polígonos.", type: 'toxic' }
+            ]
+        };
+
+        const DIVERSE_POSTS = [
+            { id: 100, topic: 'mixed', author: 'Culture Mix', content: "Increíble colaboración entre una banda de Rock y un grupo Idol. ¡La música une! 🤝", type: 'diverse', note: 'Diversidad: Exponerte a mezclas creativas rompe el filtro.' },
+            { id: 101, topic: 'mixed', author: 'Game Music', content: "Orquesta sinfónica interpreta los mejores temas de videojuegos retro. Una obra maestra.", type: 'diverse', note: 'Apertura: Valorar la calidad en otros ámbitos expande tu visión.' },
+            { id: 102, topic: 'mixed', author: 'Digital Arts', content: "¿Cómo la tecnología de los juegos está cambiando la forma de grabar videoclips?", type: 'diverse', note: 'Pensamiento Crítico: Buscar conexiones en lugar de divisiones.' }
+        ];
+
+        function App() {
+            const [phase, setPhase] = useState('start');
+            const [selectedTopic, setSelectedTopic] = useState(null);
+            const [bubbleLevel, setBubbleLevel] = useState(0);
+            const [feed, setFeed] = useState([]);
+            const [timeLeft, setTimeLeft] = useState(30);
+            const [likesCount, setLikesCount] = useState(0);
+            const [searchTerm, setSearchTerm] = useState('');
+            const [showMentor, setShowMentor] = useState(false);
+            
+            const timerRef = useRef(null);
+
+            useEffect(() => {
+                if (phase === 'phase3' && timeLeft > 0) {
+                    timerRef.current = setInterval(() => {
+                        setTimeLeft(prev => prev - 1);
+                    }, 1000);
+                } else if (timeLeft === 0 && phase === 'phase3') {
+                    clearInterval(timerRef.current);
+                    if (bubbleLevel > 30) setPhase('fail');
+                    else setPhase('success');
+                }
+                return () => clearInterval(timerRef.current);
+            }, [phase, timeLeft, bubbleLevel]);
+
+            const handleStart = (topicKey) => {
+                const topic = TOPICS[topicKey];
+                setSelectedTopic(topic);
+                setFeed(INITIAL_POSTS[topic.id]);
+                setPhase('phase1');
+            };
+
+            const handleLike = (post) => {
+                if (phase === 'phase1') {
+                    const newLevel = Math.min(bubbleLevel + 20, 100);
+                    setBubbleLevel(newLevel);
+                    setLikesCount(prev => prev + 1);
+                    
+                    if (likesCount >= 2) {
+                        setTimeout(() => {
+                            setPhase('phase2');
+                            setFeed(TOXIC_POSTS[selectedTopic.id]);
+                            setBubbleLevel(90);
+                        }, 1000);
+                    }
+                } else if (phase === 'phase3') {
+                    if (post.type === 'diverse' || post.topic !== selectedTopic.id) {
+                        const newLevel = Math.max(bubbleLevel - 30, 0);
+                        setBubbleLevel(newLevel);
+                        if (newLevel <= 30) {
+                            setPhase('success');
+                        }
+                    } else if (post.type === 'toxic') {
+                        setBubbleLevel(prev => Math.min(prev + 10, 100));
+                    }
+                }
+            };
+
+            const handleSearch = () => {
+                const term = searchTerm.toLowerCase();
+                const otherTopics = Object.values(TOPICS).filter(t => t.id !== selectedTopic.id);
+                const foundTopic = otherTopics.find(t => term.includes(t.id) || term.includes(t.label.toLowerCase()));
+                
+                if (foundTopic) {
+                    const newPost = INITIAL_POSTS[foundTopic.id][0];
+                    setFeed([newPost, ...feed]);
+                    setSearchTerm('');
+                }
+            };
+
+            const getOverlayStyle = () => {
+                if (!selectedTopic) return {};
+                const intensity = bubbleLevel / 100;
+                const colorMap = {
+                    rock: `rgba(239, 68, 68, ${intensity})`,
+                    kpop: `rgba(59, 130, 246, ${intensity})`,
+                    games: `rgba(34, 197, 94, ${intensity})`
+                };
+                return { backgroundColor: colorMap[selectedTopic.id] };
+            };
+
+            const bgClass = phase === 'success' 
+                ? 'bg-gradient-to-br from-blue-500 via-purple-500 to-pink-500' 
+                : (phase === 'fail' ? 'bg-black' : '');
+
+            return (
+                <div className={`min-h-screen relative font-sans text-white overflow-hidden ${bgClass}`}>
+                    
+                    {/* Fondo Base Oscuro */}
+                    <div className="absolute inset-0 bg-gray-900 z-0"></div>
+
+                    {/* Capa de Color de Burbuja (Transición) */}
+                    <div 
+                        className="absolute inset-0 z-0 transition-colors duration-1000 pointer-events-none"
+                        style={getOverlayStyle()}
+                    ></div>
+
+                    {/* Contenido Principal */}
+                    <div className="relative z-10 flex flex-col min-h-screen">
+                        
+                        {/* Header */}
+                        {phase !== 'start' && phase !== 'success' && phase !== 'fail' && (
+                            <div className="p-4 flex items-center justify-between bg-black/40 backdrop-blur-md sticky top-0 z-50 border-b border-white/5">
+                                <div className="flex items-center gap-2">
+                                    <div className={`w-8 h-8 rounded-full ${selectedTopic.color} flex items-center justify-center`}>
+                                        <Icon name={selectedTopic.icon} size={16} />
+                                    </div>
+                                    <h1 className="font-bold tracking-tighter text-xl">FeedInfinite</h1>
+                                </div>
+                                
+                                <div className="flex-1 max-w-md mx-8 hidden sm:block">
+                                    <div className="relative">
+                                        <input 
+                                            type="text" 
+                                            placeholder="Diversifica tu mundo..." 
+                                            className="w-full bg-white/10 border border-white/20 rounded-full py-1.5 px-4 focus:outline-none focus:ring-2 focus:ring-white/50 text-sm text-white"
+                                            value={searchTerm}
+                                            onChange={(e) => setSearchTerm(e.target.value)}
+                                            onKeyPress={(e) => e.key === 'Enter' && handleSearch()}
+                                        />
+                                        <div className="absolute right-3 top-2 text-white/50 cursor-pointer" onClick={handleSearch}>
+                                            <Icon name="Search" size={16} />
+                                        </div>
+                                    </div>
+                                </div>
+
+                                <div className="flex flex-col items-end w-24 sm:w-32">
+                                    <div className="text-[9px] uppercase font-bold text-white/70">Filtro Burbuja</div>
+                                    <div className="w-full h-1.5 bg-gray-700 rounded-full mt-1 overflow-hidden border border-white/10">
+                                        <div 
+                                            className={`h-full transition-all duration-500 ${bubbleLevel > 70 ? 'bg-red-500 animate-pulse' : 'bg-white'}`}
+                                            style={{ width: `${bubbleLevel}%` }}
+                                        ></div>
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Inicio */}
+                        {phase === 'start' && (
+                            <div className="flex-1 flex flex-col items-center justify-center p-6 text-center animate-in">
+                                <div className="mb-8 animate-bounce">
+                                    <div className="w-20 h-20 bg-gradient-to-tr from-purple-600 to-blue-400 rounded-3xl rotate-12 flex items-center justify-center shadow-2xl">
+                                        <Icon name="RefreshCcw" size={40} className="text-white" />
+                                    </div>
+                                </div>
+                                <h1 className="text-5xl font-black mb-4 tracking-tighter">FeedInfinite</h1>
+                                <p className="text-gray-400 mb-12 max-w-md text-lg">
+                                    Bienvenido a tu nueva red social. Para empezar, el algoritmo necesita saber qué te gusta. Elige UN tema:
+                                </p>
+                                
+                                <div className="grid grid-cols-1 md:grid-cols-3 gap-6 w-full max-w-4xl">
+                                    {Object.keys(TOPICS).map((key) => (
+                                        <button
+                                            key={key}
+                                            onClick={() => handleStart(key)}
+                                            className="group relative overflow-hidden p-8 rounded-2xl border-2 border-white/10 hover:border-white/50 transition-all bg-white/5 hover:scale-105"
+                                        >
+                                            <div className={`mb-4 inline-block p-4 rounded-xl ${TOPICS[key].color}`}>
+                                                <Icon name={TOPICS[key].icon} size={24} />
+                                            </div>
+                                            <h3 className="text-xl font-bold">{TOPICS[key].label}</h3>
+                                            <div className="absolute bottom-0 left-0 w-full h-1 bg-white scale-x-0 group-hover:scale-x-100 transition-transform origin-left"></div>
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Feed */}
+                        {(phase === 'phase1' || phase === 'phase2' || phase === 'phase3') && (
+                            <div className="flex-1 overflow-y-auto pt-8 pb-32">
+                                <div className="max-w-xl mx-auto space-y-6 px-4">
+                                    {phase === 'phase2' && (
+                                        <div className="bg-red-600/20 border border-red-500/50 p-6 rounded-2xl text-center animate-in">
+                                            <Icon name="AlertTriangle" size={32} className="mx-auto mb-3 text-red-500" />
+                                            <p className="font-bold text-lg mb-4">¡Usuario feliz! He eliminado todo lo que NO te gusta. Ahora tu mundo es 100% {selectedTopic.label}.</p>
+                                            <button 
+                                                onClick={() => {setPhase('phase3'); setShowMentor(true); setFeed([...DIVERSE_POSTS, ...feed])}}
+                                                className="bg-white text-black px-8 py-2.5 rounded-full font-bold text-sm hover:scale-105 transition-transform"
+                                            >
+                                                Continuar
+                                            </button>
+                                        </div>
+                                    )}
+
+                                    {feed.map((post) => (
+                                        <div key={post.id} className={`bg-white/10 backdrop-blur-md rounded-2xl border border-white/10 overflow-hidden transition-all hover:bg-white/[0.15] ${post.type === 'toxic' ? 'opacity-90 grayscale-[0.3]' : ''}`}>
+                                            <div className="p-5">
+                                                <div className="flex items-center gap-3 mb-4">
+                                                    <div className="w-10 h-10 rounded-full flex items-center justify-center bg-gray-800 border border-white/20">
+                                                        <Icon name="User" size={20} className="text-white/50" />
+                                                    </div>
+                                                    <div>
+                                                        <div className="font-bold flex items-center gap-2">
+                                                            {post.author}
+                                                            <div className="w-3.5 h-3.5 bg-blue-500 rounded-full flex items-center justify-center">
+                                                                <span className="text-[7px]">✓</span>
+                                                            </div>
+                                                        </div>
+                                                        <div className="text-[10px] text-white/40 uppercase tracking-widest">Contenido Sugerido</div>
+                                                    </div>
+                                                </div>
+                                                
+                                                <p className="text-lg leading-relaxed mb-4 font-medium">{post.content}</p>
+
+                                                {post.note && (
+                                                    <div className="mb-4 p-4 bg-yellow-500/10 rounded-xl flex items-start gap-3 border border-yellow-500/20">
+                                                        <Icon name="Info" size={20} className="text-yellow-500 shrink-0 mt-0.5" />
+                                                        <p className="text-xs text-yellow-100/80 leading-relaxed"><span className="font-bold text-yellow-500">Nota:</span> {post.note}</p>
+                                                    </div>
+                                                )}
+
+                                                <div className="flex items-center justify-between pt-4 border-t border-white/5">
+                                                    <button 
+                                                        onClick={() => handleLike(post)}
+                                                        className="flex items-center gap-2 px-5 py-2 rounded-full transition-all hover:bg-white/10 active:scale-95 group"
+                                                    >
+                                                        <Icon name="Heart" size={20} className="group-hover:fill-red-500 group-hover:text-red-500 transition-colors" />
+                                                        <span className="text-sm font-bold">Me gusta</span>
+                                                    </button>
+                                                    <Icon name="RefreshCcw" size={20} className="text-white/20" />
+                                                </div>
+                                            </div>
+                                        </div>
+                                    ))}
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Mentor Overlay */}
+                        {showMentor && (
+                            <div className="fixed inset-0 z-[100] flex items-center justify-center p-6 bg-black/90 backdrop-blur-sm">
+                                <div className="bg-gray-900 border-2 border-blue-500 p-8 rounded-3xl max-w-md w-full shadow-2xl relative">
+                                    <div className="absolute top-0 left-0 w-full h-1 bg-blue-500"></div>
+                                    <div className="w-16 h-16 bg-blue-600 rounded-2xl flex items-center justify-center mb-6 mx-auto shadow-lg -mt-4 transform -rotate-3">
+                                        <Icon name="ShieldCheck" size={40} className="text-white" />
+                                    </div>
+                                    <h2 className="text-3xl font-black mb-4 text-center tracking-tight">¡FILTRO DETECTADO!</h2>
+                                    <p className="text-gray-300 mb-6 leading-relaxed text-center">
+                                        Estás atrapado en una <strong>Cámara de Eco</strong>. El algoritmo te está aislando y radicalizando tus opiniones ocultando la diversidad del mundo real.
+                                    </p>
+                                    <div className="bg-blue-500/10 p-5 rounded-2xl border border-blue-500/30 mb-8">
+                                        <p className="text-xs font-black text-blue-400 uppercase tracking-[0.2em] mb-2">Tu Misión</p>
+                                        <p className="text-sm leading-relaxed italic">Engaña al sistema: busca y reacciona a contenido diferente para romper la burbuja.</p>
+                                    </div>
+                                    <button 
+                                        onClick={() => setShowMentor(false)}
+                                        className="w-full bg-blue-600 hover:bg-blue-500 text-white font-bold py-4 rounded-2xl transition-all shadow-xl flex items-center justify-center gap-2 group"
+                                    >
+                                        ¡ACEPTAR DESAFÍO! <Icon name="ChevronRight" size={20} />
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* HUD Tiempo */}
+                        {phase === 'phase3' && !showMentor && (
+                            <div className="fixed bottom-24 left-1/2 -translate-x-1/2 bg-gray-900/90 border-2 border-white/10 px-8 py-4 rounded-3xl flex items-center gap-8 shadow-2xl z-40 backdrop-blur-xl">
+                                <div className="text-center">
+                                    <div className="text-[9px] text-white/40 uppercase font-black tracking-widest">Tiempo</div>
+                                    <div className={`text-3xl font-black tabular-nums ${timeLeft < 10 ? 'text-red-500 animate-pulse' : 'text-white'}`}>
+                                        0:{timeLeft < 10 ? `0${timeLeft}` : timeLeft}
+                                    </div>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Éxito */}
+                        {phase === 'success' && (
+                            <div className="flex-1 flex flex-col items-center justify-center p-6 text-center animate-in">
+                                <div className="w-24 h-24 bg-white rounded-3xl rotate-12 flex items-center justify-center mb-8 shadow-2xl">
+                                    <Icon name="ShieldCheck" size={48} className="text-blue-600" />
+                                </div>
+                                <h1 className="text-6xl font-black mb-6 tracking-tighter">¡LIBERTAD!</h1>
+                                <div className="max-w-2xl bg-white/15 backdrop-blur-2xl border border-white/20 p-10 rounded-[2.5rem]">
+                                    <p className="text-2xl font-bold mb-6">¡La Burbuja se ha roto con éxito!</p>
+                                    <p className="text-lg text-white/80 mb-10 leading-relaxed">
+                                        Has recuperado tu <strong>Derecho al Acceso a la Información</strong>. Ahora comprendes que el mundo es una mezcla vibrante de ideas.
+                                    </p>
+                                    <button onClick={() => window.location.reload()} className="bg-white text-black font-black px-12 py-5 rounded-2xl hover:scale-105 transition-all text-xl shadow-xl">
+                                        Jugar de Nuevo
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Fracaso */}
+                        {phase === 'fail' && (
+                            <div className="flex-1 flex flex-col items-center justify-center p-6 text-center bg-black animate-in">
+                                <Icon name="AlertTriangle" size={64} className="text-red-600 mb-8 animate-pulse" />
+                                <h1 className="text-6xl font-black mb-6 text-red-600 tracking-tighter uppercase italic">Game Over</h1>
+                                <div className="max-w-md bg-white/5 border border-red-900/50 p-10 rounded-3xl">
+                                    <p className="text-xl mb-10 text-gray-400">El algoritmo ha ganado. Tu realidad ahora es una línea recta predecible y limitada.</p>
+                                    <button onClick={() => window.location.reload()} className="w-full bg-red-600 text-white font-black px-10 py-5 rounded-2xl hover:bg-red-700 transition-all text-xl flex items-center justify-center gap-3">
+                                        <Icon name="RefreshCcw" size={24} /> Reintentar
+                                    </button>
+                                </div>
+                            </div>
+                        )}
+
+                        {/* Navbar inferior */}
+                        {(phase === 'phase1' || phase === 'phase2' || phase === 'phase3') && (
+                            <div className="h-20 bg-black/80 backdrop-blur-2xl fixed bottom-0 left-0 w-full flex items-center justify-around border-t border-white/5 px-4">
+                                <Icon name="User" size={28} className="text-white" />
+                                <Icon name="Search" size={28} className="text-white/40" />
+                                <div className="p-3 bg-white/5 rounded-2xl border border-white/10">
+                                    <Icon name="Heart" size={28} className="text-white/40" />
+                                </div>
+                                <Icon name="RefreshCcw" size={28} className="text-white/40" />
+                            </div>
+                        )}
+                    </div>
+                </div>
+            );
+        }
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
